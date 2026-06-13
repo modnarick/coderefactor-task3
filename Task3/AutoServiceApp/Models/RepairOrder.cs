@@ -28,23 +28,17 @@ public class RepairOrder : BaseEntity
     public void AddUsedPart(string partId) => _usedPartIds.Add(partId);
     public void AddStatusHistory(string entry) => _statusHistory.Add(entry);
 
+    public const decimal DefaultUrgentFee = 500;
+    public OrderType Type { get; set; } = OrderType.Standard;
+    public bool NeedTaxi { get; set; }
+    public decimal UrgentFee { get; set; } = DefaultUrgentFee;
+    public string WarrantyNumber { get; set; } = "";
+    public bool ApprovedByDealer { get; set; }
+
     public override string ToString()
     {
         var client = Customer.Entity?.Name ?? Customer.Id;
         var car = Car.Entity == null ? Car.Id : $"{Car.Entity.Make} {Car.Entity.Model}";
         return $"{OrderNumber}: {client}, {car}, {Status}, {Cost:C}";
     }
-}
-
-public class UrgentRepairOrder : RepairOrder
-{
-    public const decimal DefaultUrgentFee = 500;
-    public bool NeedTaxi { get; set; }
-    public decimal UrgentFee { get; set; } = DefaultUrgentFee;
-}
-
-public class WarrantyRepairOrder : RepairOrder
-{
-    public string WarrantyNumber { get; set; } = "";
-    public bool ApprovedByDealer { get; set; }
 }

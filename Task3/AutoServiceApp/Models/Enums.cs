@@ -15,4 +15,11 @@ namespace AutoServiceApp.Models
     {
         Cash
     }
+
+    public enum OrderType
+    {
+        Standard,
+        Urgent,
+        Warranty
+    }
 }
