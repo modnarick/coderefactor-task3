@@ -18,7 +18,8 @@ namespace AutoServiceApp.Models
 
     public enum PaymentMethod
     {
-        Cash
+        Cash,
+        Card
     }
 
     public enum OrderType

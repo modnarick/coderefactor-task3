@@ -7,17 +7,25 @@ namespace AutoServiceApp.Services;
 
 public class AutoServiceManager
 {
+    private const decimal PartMarkupRate = 1.50m;
+    private const decimal PartsCostMultiplier = 1.20m;
+    private const decimal CardSurchargeRate = 0.05m;
+    private const decimal MultiCarDiscountRate = 0.10m;
+    private const decimal CompletionFee = 500m;
+    private const decimal LargeOrderDiscountRate = 0.15m;
+    private const decimal LargeOrderThreshold = 10000m;
+    private const int MultiCarThreshold = 2;
+
+    private const string NotificationTypeSms = "sms";
+    private const string NotificationTypeEmail = "email";
+    private const string NotificationTypeBoth = "both";
+
     public List<Customer> Customers { get; set; } = new();
     public List<Car> Cars { get; set; } = new();
     public List<RepairOrder> Orders { get; set; } = new();
     public List<Part> Parts { get; set; } = new();
     public List<Mechanic> Mechanics { get; set; } = new();
     public List<string> Notifications { get; set; } = new();
-
-    public RepairOrder? _selectedOrder;
-    public Part? _selectedPart;
-    public decimal _tempDiscount;
-    public BaseReport? _currentReport;
 
     public JsonFileStore<Customer> CustomerStore { get; set; } = new();
     public JsonFileStore<Car> CarStore { get; set; } = new();
@@ -28,6 +36,12 @@ public class AutoServiceManager
     public EmailSender EmailSender { get; set; } = new();
     public ReportService ReportService { get; set; } = new();
     public OrderStatusHelper StatusHelper { get; set; } = new();
+    public NotificationFacade Notifier { get; set; }
+
+    public AutoServiceManager()
+    {
+        Notifier = new NotificationFacade(SmsNotifier, EmailSender);
+    }
 
     public void Load()
     {
@@ -53,20 +67,27 @@ public class AutoServiceManager
     public void RelinkEverything()
     {
         foreach (var c in Customers)
-            c.Cars = Cars.Where(x => x.CustomerId == c.Id).ToList();
+        {
+            foreach (var car in Cars.Where(x => x.Owner.Id == c.Id))
+                c.AddCar(car);
+        }
 
         foreach (var car in Cars)
-            car.Owner = Customers.FirstOrDefault(x => x.Id == car.CustomerId);
+            car.Owner.Entity = Customers.FirstOrDefault(x => x.Id == car.Owner.Id);
 
         foreach (var order in Orders)
         {
-            order.Customer = Customers.FirstOrDefault(x => x.Id == order.CustomerId);
-            order.Car = Cars.FirstOrDefault(x => x.Id == order.CarId);
-            order.AssignedMechanic = Mechanics.FirstOrDefault(x => x.Id == order.AssignedMechanicId);
+            order.Customer.Entity = Customers.FirstOrDefault(x => x.Id == order.Customer.Id);
+            order.Car.Entity = Cars.FirstOrDefault(x => x.Id == order.Car.Id);
+            order.AssignedMechanic.Entity = Mechanics.FirstOrDefault(x => x.Id == order.AssignedMechanic.Id);
         }
 
         foreach (var m in Mechanics)
-            m.AssignedOrderIds = Orders.Where(x => x.AssignedMechanicId == m.Id).Select(x => x.Id).ToList();
+        {
+            foreach (var order in Orders.Where(x => x.AssignedMechanic.Id == m.Id))
+                if (!m.AssignedOrderIds.Contains(order.Id))
+                    m.AssignOrder(order.Id);
+        }
     }
 
     public Customer AddCustomer(string name, string phone, string email, string address)
@@ -83,17 +104,17 @@ public class AutoServiceManager
         customer.Phone = phone;
         customer.Email = email;
         customer.Address = address;
-        foreach (var order in Orders.Where(x => x.CustomerId == customer.Id))
-            order.Customer = customer;
+        foreach (var order in Orders.Where(x => x.Customer.Id == customer.Id))
+            order.Customer.Entity = customer;
         SaveAll();
     }
 
     public void DeleteCustomer(Customer customer)
     {
         Customers.Remove(customer);
-        foreach (var car in Cars.Where(x => x.CustomerId == customer.Id).ToList())
+        foreach (var car in Cars.Where(x => x.Owner.Id == customer.Id).ToList())
             Cars.Remove(car);
-        foreach (var order in Orders.Where(x => x.CustomerId == customer.Id).ToList())
+        foreach (var order in Orders.Where(x => x.Customer.Id == customer.Id).ToList())
             Orders.Remove(order);
         SaveAll();
     }
@@ -102,31 +123,28 @@ public class AutoServiceManager
     {
         var car = new Car
         {
-            CustomerId = owner?.Id ?? "",
-            Owner = owner,
+            Owner = owner != null ? new EntityLink<Customer>(owner) : new EntityLink<Customer>(),
             Make = make,
             Model = model,
             Year = year,
             Vin = vin,
-            Mileage = mileage,
             LicensePlate = licensePlate
         };
+        car.UpdateMileage(mileage);
         Cars.Add(car);
-        if (owner != null)
-            owner.Cars.Add(car);
+        owner?.AddCar(car);
         SaveAll();
         return car;
     }
 
     public void UpdateCar(Car car, Customer? owner, string make, string model, int year, string vin, int mileage, string licensePlate)
     {
-        car.CustomerId = owner?.Id ?? "";
-        car.Owner = owner;
+        car.Owner = owner != null ? new EntityLink<Customer>(owner) : new EntityLink<Customer>();
         car.Make = make;
         car.Model = model;
         car.Year = year;
         car.Vin = vin;
-        car.Mileage = mileage;
+        car.UpdateMileage(mileage);
         car.LicensePlate = licensePlate;
         RelinkEverything();
         SaveAll();
@@ -136,8 +154,12 @@ public class AutoServiceManager
     {
         Cars.Remove(car);
         foreach (var c in Customers)
-            c.Cars.RemoveAll(x => x.Id == car.Id);
-        foreach (var order in Orders.Where(x => x.CarId == car.Id).ToList())
+        {
+            var match = c.Cars.FirstOrDefault(x => x.Id == car.Id);
+            if (match != null)
+                c.RemoveCar(match);
+        }
+        foreach (var order in Orders.Where(x => x.Car.Id == car.Id).ToList())
             Orders.Remove(order);
         SaveAll();
     }
@@ -161,11 +183,8 @@ public class AutoServiceManager
     public void DeleteMechanic(Mechanic m)
     {
         Mechanics.Remove(m);
-        foreach (var order in Orders.Where(o => o.AssignedMechanicId == m.Id))
-        {
-            order.AssignedMechanicId = "";
-            order.AssignedMechanic = null;
-        }
+        foreach (var order in Orders.Where(o => o.AssignedMechanic.Id == m.Id))
+            order.AssignedMechanic = new EntityLink<Mechanic>();
         SaveAll();
     }
 
@@ -192,55 +211,48 @@ public class AutoServiceManager
         SaveAll();
     }
 
-    public RepairOrder CreateOrder(Customer? customer, Car? car, string description, Mechanic? mechanic, string status, string paymentMethod)
+    public RepairOrder CreateOrder(Customer? customer, Car? car, string description, Mechanic? mechanic, OrderStatus status, PaymentMethod paymentMethod)
     {
         var order = new RepairOrder
         {
             OrderNumber = "RO-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"),
-            CustomerId = customer?.Id ?? "",
-            CarId = car?.Id ?? "",
-            Customer = customer,
-            Car = car,
+            Customer = customer != null ? new EntityLink<Customer>(customer) : new EntityLink<Customer>(),
+            Car = car != null ? new EntityLink<Car>(car) : new EntityLink<Car>(),
             ProblemDescription = description,
-            AssignedMechanicId = mechanic?.Id ?? "",
-            AssignedMechanic = mechanic,
+            AssignedMechanic = mechanic != null ? new EntityLink<Mechanic>(mechanic) : new EntityLink<Mechanic>(),
             Status = status,
             PaymentMethod = paymentMethod,
             Cost = 0
         };
-        order.StatusHistory.Add($"{DateTime.Now:g}: order created with status {status}");
+        order.AddStatusHistory($"{DateTime.Now:g}: order created with status {status}");
         Orders.Add(order);
         if (mechanic != null)
-            mechanic.AssignedOrderIds.Add(order.Id);
+            mechanic.AssignOrder(order.Id);
         SaveAll();
         return order;
     }
 
-    public void UpdateOrder(RepairOrder order, Customer? customer, Car? car, string description, Mechanic? mechanic, string status, decimal cost, string paymentMethod)
+    public void UpdateOrder(RepairOrder order, Customer? customer, Car? car, string description, Mechanic? mechanic, OrderStatus status, decimal cost, PaymentMethod paymentMethod)
     {
-        order.CustomerId = customer?.Id ?? "";
-        order.CarId = car?.Id ?? "";
-        order.Customer = customer;
-        order.Car = car;
+        order.Customer = customer != null ? new EntityLink<Customer>(customer) : new EntityLink<Customer>();
+        order.Car = car != null ? new EntityLink<Car>(car) : new EntityLink<Car>();
         order.ProblemDescription = description;
-        order.AssignedMechanicId = mechanic?.Id ?? "";
-        order.AssignedMechanic = mechanic;
+        order.AssignedMechanic = mechanic != null ? new EntityLink<Mechanic>(mechanic) : new EntityLink<Mechanic>();
         order.PaymentMethod = paymentMethod;
         order.Cost = cost;
         if (order.Status != status)
-            ChangeOrderStatus(order, status, "both");
+            ChangeOrderStatus(order, status, NotificationTypeBoth);
         RelinkEverything();
         SaveAll();
     }
 
-    public void ChangeOrderStatus(RepairOrder order, string newStatus, string notificationType)
+    public void ChangeOrderStatus(RepairOrder order, OrderStatus newStatus, string notificationType)
     {
-        _selectedOrder = order;
         StatusHelper.MarkStatus(order, newStatus);
-        if (newStatus == "Ready")
+        if (newStatus == OrderStatus.Ready)
             order.Cost = CalculateOrderCost(order, true, order.PaymentMethod);
-        if (order.AssignedMechanic != null && !order.AssignedMechanic.AssignedOrderIds.Contains(order.Id))
-            order.AssignedMechanic.AssignedOrderIds.Add(order.Id);
+        if (!order.AssignedMechanic.Id.Equals("") && !order.AssignedMechanic.Entity!.AssignedOrderIds.Contains(order.Id))
+            order.AssignedMechanic.Entity.AssignOrder(order.Id);
         NotifyAboutStatus(order, notificationType);
         SaveAll();
     }
@@ -248,42 +260,46 @@ public class AutoServiceManager
     public void AddWorkToOrder(RepairOrder order, string name, double hours, decimal cost)
     {
         var work = new RepairWork { Name = name, Hours = hours, Cost = cost };
-        order.Works.Add(work);
+        order.AddWork(work);
         order.Cost = CalculateOrderCost(order, false, order.PaymentMethod);
         SaveAll();
     }
 
     public bool UsePartForOrder(RepairOrder order, Part part, int qty)
     {
-        _selectedPart = part;
         if (part.Stock < qty)
             return false;
 
         part.Stock -= qty;
         for (var i = 0; i < qty; i++)
-            order.UsedPartIds.Add(part.Id);
-        order.Cost += part.Price * qty * 1.50m;
-        order.StatusHistory.Add($"{DateTime.Now:g}: part used {part.Name} x{qty}");
+            order.AddUsedPart(part.Id);
+        order.Cost += part.Price * qty * PartMarkupRate;
+        order.AddStatusHistory($"{DateTime.Now:g}: part used {part.Name} x{qty}");
         SaveAll();
         return true;
     }
 
-    public decimal CalculateOrderCost(RepairOrder order, bool final, string paymentMethod)
+    public decimal CalculateOrderCost(RepairOrder order, bool final, PaymentMethod paymentMethod)
     {
-        var works = order.Works.Sum(x => x.Cost + (decimal)x.Hours * (order.AssignedMechanic?.HourRate ?? 0));
-        var parts = order.UsedPartIds.Select(id => Parts.FirstOrDefault(p => p.Id == id)).Where(p => p != null).Sum(p => p!.Price * 1.20m);
+        var works = order.Works.Sum(x => x.Cost + (decimal)x.Hours * (order.AssignedMechanic.Entity?.HourRate ?? 0));
+        var parts = order.UsedPartIds
+            .Select(id => Parts.FirstOrDefault(p => p.Id == id))
+            .Where(p => p != null)
+            .Sum(p => p!.Price * PartsCostMultiplier);
         var result = works + parts;
-        if (paymentMethod == "card")
-            result += result * 0.05m;
-        if (order.Customer != null && order.Customer.Cars.Count > 2)
-            result -= result * 0.10m;
-        if (final && order.Status == "Ready")
-            result += 500;
-        if (result > 10000)
-            _tempDiscount = result * 0.15m;
-        else
-            _tempDiscount = 0;
-        return result - _tempDiscount;
+
+        if (paymentMethod == PaymentMethod.Card)
+            result += result * CardSurchargeRate;
+
+        if (order.Customer.Entity != null && order.Customer.Entity.Cars.Count > MultiCarThreshold)
+            result -= result * MultiCarDiscountRate;
+
+        if (final && order.Status == OrderStatus.Ready)
+            result += CompletionFee;
+
+        var largeOrderDiscount = result > LargeOrderThreshold ? result * LargeOrderDiscountRate : 0m;
+
+        return result - largeOrderDiscount;
     }
 
     public string BuildOrderDetails(RepairOrder order)
@@ -297,17 +313,29 @@ public class AutoServiceManager
         sb.AppendLine("History:");
         foreach (var h in order.StatusHistory)
             sb.AppendLine(" - " + h);
-        if (order.Customer?.Cars.Count > 0)
-            sb.AppendLine("First car owner phone: " + order.Customer.Cars[0].Owner?.Phone);
+
+        var firstCarOwnerPhone = GetFirstCarOwnerPhone(order);
+        if (firstCarOwnerPhone != null)
+            sb.AppendLine("First car owner phone: " + firstCarOwnerPhone);
+
         return sb.ToString();
+    }
+
+    private string? GetFirstCarOwnerPhone(RepairOrder order)
+    {
+        var customer = order.Customer.Entity;
+        if (customer == null || customer.Cars.Count == 0)
+            return null;
+        return customer.Cars[0].Owner.Entity?.Phone;
     }
 
     public string BuildReports(DateTime from, DateTime to)
     {
-        _currentReport = new RepairReport { Title = "General report", From = from, To = to, Orders = Orders };
-        return ReportService.BuildRevenueReport(Orders, from, to) + "\n"
-            + ReportService.BuildPopularWorks(Orders) + "\n\n"
-            + ReportService.BuildMechanicsLoad(Mechanics, Orders) + "\n"
+        var report = new RepairReport { Title = "General report", From = from, To = to, Orders = Orders };
+
+        return ReportService.BuildRevenueReport(report.Orders, from, to) + "\n"
+            + ReportService.BuildPopularWorks(report.Orders) + "\n\n"
+            + ReportService.BuildMechanicsLoad(Mechanics, report.Orders) + "\n"
             + ReportService.BuildPartsStock(Parts);
     }
 
@@ -325,18 +353,12 @@ public class AutoServiceManager
 
     public void NotifyAboutStatus(RepairOrder order, string type)
     {
-        var phone = order.Customer?.Phone ?? "";
-        var email = order.Customer?.Email ?? "";
+        var phone = order.Customer.Entity?.Phone ?? "";
+        var email = order.Customer.Entity?.Email ?? "";
         var text = $"Order {order.OrderNumber}: new status {order.Status}";
-        if (type == "sms")
-            SmsNotifier.SendSms(phone, text);
-        else if (type == "email")
-            EmailSender.Send(email, "Order status", text);
-        else
-        {
-            SmsNotifier.SendSms(phone, text);
-            EmailSender.Send(email, "Order status", text);
-        }
+
+        Notifier.Notify(type, phone, email, "Order status", text);
+
         Notifications.Add($"{DateTime.Now:g}: {type} {text}");
     }
 
@@ -350,7 +372,7 @@ public class AutoServiceManager
         AddMechanic("Owen Lane", "electrical", 1500);
         AddPart("Oil filter", "OF-100", 650, 12);
         AddPart("Brake pads", "BR-500", 3200, 5);
-        var order = CreateOrder(c1, car1, "Knock on startup, diagnostics required", m1, "Diagnostics", "card");
+        var order = CreateOrder(c1, car1, "Knock on startup, diagnostics required", m1, OrderStatus.Diagnostics, PaymentMethod.Card);
         AddWorkToOrder(order, "Computer diagnostics", 1.5, 2500);
         SaveAll();
     }
