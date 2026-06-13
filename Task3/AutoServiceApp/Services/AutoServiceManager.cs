@@ -153,7 +153,7 @@ public class AutoServiceManager
         SaveAll();
     }
 
-    public void ChangeOrderStatus(RepairOrder order, OrderStatus newStatus, string notificationType)
+    public void ChangeOrderStatus(RepairOrder order, OrderStatus newStatus, NotificationType notificationType)
     {
         OrderService.ChangeStatus(order, newStatus, notificationType);
         SaveAll();
@@ -176,8 +176,7 @@ public class AutoServiceManager
         => OrderService.CalculateCost(order, final, paymentMethod, Parts);
 
     public string BuildOrderDetails(RepairOrder order) => OrderService.BuildDetails(order);
-
-    public void NotifyAboutStatus(RepairOrder order, string type) => OrderService.NotifyAboutStatus(order, type);
+    public void NotifyAboutStatus(RepairOrder order, NotificationType type) => OrderService.NotifyAboutStatus(order, type);
 
     public string BuildReports(DateTime from, DateTime to)
     {

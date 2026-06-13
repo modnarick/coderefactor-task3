@@ -64,10 +64,10 @@ public class OrderService
         order.PaymentMethod = paymentMethod;
         order.Cost = cost;
         if (order.Status != status)
-            ChangeStatus(order, status, NotificationTypeBoth);
+            ChangeStatus(order, status, NotificationType.Both);
     }
 
-    public void ChangeStatus(RepairOrder order, OrderStatus newStatus, string notificationType)
+    public void ChangeStatus(RepairOrder order, OrderStatus newStatus, NotificationType notificationType)
     {
         StatusHelper.MarkStatus(order, newStatus);
         if (newStatus == OrderStatus.Ready)
@@ -146,7 +146,7 @@ public class OrderService
         return customer.Cars[0].Owner.Entity?.Phone;
     }
 
-    public void NotifyAboutStatus(RepairOrder order, string type)
+    public void NotifyAboutStatus(RepairOrder order, NotificationType type)
     {
         var phone = order.Customer.Entity?.Phone ?? "";
         var email = order.Customer.Entity?.Email ?? "";

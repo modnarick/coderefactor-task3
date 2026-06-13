@@ -28,4 +28,11 @@ namespace AutoServiceApp.Models
         Urgent,
         Warranty
     }
+
+    public enum NotificationType
+    {
+        Sms,
+        Email,
+        Both
+    }
 }
