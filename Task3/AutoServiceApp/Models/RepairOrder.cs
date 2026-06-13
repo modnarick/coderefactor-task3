@@ -2,21 +2,17 @@ namespace AutoServiceApp.Models;
 
 public class RepairOrder : BaseEntity
 {
+    public EntityLink<Customer> Customer { get; set; } = new();
+    public EntityLink<Car> Car { get; set; } = new();
+    public EntityLink<Mechanic> AssignedMechanic { get; set; } = new();
+
     public string OrderNumber { get; set; } = "";
-    public string CustomerId { get; set; } = "";
-    public string CarId { get; set; } = "";
-    [System.Text.Json.Serialization.JsonIgnore]
-    public Customer? Customer { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public Car? Car { get; set; }
     public string ProblemDescription { get; set; } = "";
-    public OrderStatus Status { get; set; } = OrderStatus.New;
-    public string AssignedMechanicId { get; set; } = "";
-    [System.Text.Json.Serialization.JsonIgnore]
-    public Mechanic? AssignedMechanic { get; set; }
     public DateTime AcceptedAt { get; set; } = DateTime.Now;
     public DateTime? CompletedAt { get; set; }
     public decimal Cost { get; set; }
+
+    public OrderStatus Status { get; set; } = OrderStatus.New;
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Cash;
 
     private readonly List<RepairWork> _works = new();
@@ -34,8 +30,8 @@ public class RepairOrder : BaseEntity
 
     public override string ToString()
     {
-        var client = Customer?.Name ?? CustomerId;
-        var car = Car == null ? CarId : $"{Car.Make} {Car.Model}";
+        var client = Customer.Entity?.Name ?? Customer.Id;
+        var car = Car.Entity == null ? Car.Id : $"{Car.Entity.Make} {Car.Entity.Model}";
         return $"{OrderNumber}: {client}, {car}, {Status}, {Cost:C}";
     }
 }
