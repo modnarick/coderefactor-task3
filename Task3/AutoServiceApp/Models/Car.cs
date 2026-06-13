@@ -2,9 +2,7 @@ namespace AutoServiceApp.Models;
 
 public class Car : BaseEntity
 {
-    public string CustomerId { get; set; } = "";
-    [System.Text.Json.Serialization.JsonIgnore]
-    public Customer? Owner { get; set; }
+    public EntityLink<Customer> Owner { get; set; } = new();
     public string Make { get; set; } = "";
     public string Model { get; set; } = "";
     public int Year { get; set; }
