@@ -18,9 +18,19 @@ public class RepairOrder : BaseEntity
     public DateTime? CompletedAt { get; set; }
     public decimal Cost { get; set; }
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Cash;
-    public List<RepairWork> Works { get; set; } = new();
-    public List<string> UsedPartIds { get; set; } = new();
-    public List<string> StatusHistory { get; set; } = new();
+
+    private readonly List<RepairWork> _works = new();
+    private readonly List<string> _usedPartIds = new();
+    private readonly List<string> _statusHistory = new();
+
+    public IReadOnlyList<RepairWork> Works => _works;
+    public IReadOnlyList<string> UsedPartIds => _usedPartIds;
+    public IReadOnlyList<string> StatusHistory => _statusHistory;
+
+    public void AddWork(RepairWork work) => _works.Add(work);
+    public void RemoveWork(RepairWork work) => _works.Remove(work);
+    public void AddUsedPart(string partId) => _usedPartIds.Add(partId);
+    public void AddStatusHistory(string entry) => _statusHistory.Add(entry);
 
     public override string ToString()
     {
