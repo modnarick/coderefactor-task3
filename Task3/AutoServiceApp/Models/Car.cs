@@ -10,7 +10,15 @@ public class Car : BaseEntity
     public int Year { get; set; }
     public string Vin { get; set; } = "";
     public string LicensePlate { get; set; } = "";
-    public int Mileage { get; set; }
+
+    public int Mileage { get; private set; }
+
+    public void UpdateMileage(int newMileage)
+    {
+        if (newMileage < Mileage)
+            throw new ArgumentException("You cannot go negative mileage.");
+        Mileage = newMileage;
+    }
 
     public override string ToString() => $"{Make} {Model}, {LicensePlate}, {Year}, {Mileage} km";
 }
