@@ -8,7 +8,12 @@ namespace AutoServiceApp.Models
 {
     public enum OrderStatus
     {
-        New
+        New,
+        Diagnostics,
+        InProgress,
+        WaitingForParts,
+        Ready,
+        Released
     }
 
     public enum PaymentMethod
