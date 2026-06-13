@@ -15,6 +15,12 @@ public class JsonFileStore<T> : IDataProvider<T>
         Directory.CreateDirectory(Folder);
     }
 
+    public JsonFileStore(string folder)
+    {
+        Folder = folder;
+        Directory.CreateDirectory(Folder);
+    }
+
     public List<T> Load(string name)
     {
         var file = Path.Combine(Folder, name);
