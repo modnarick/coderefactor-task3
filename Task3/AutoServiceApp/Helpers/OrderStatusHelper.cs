@@ -14,11 +14,11 @@ public class OrderStatusHelper
         OrderStatus.Released
     };
 
-    public void MarkStatus(RepairOrder order, string status)
+    public void MarkStatus(RepairOrder order, OrderStatus status)
     {
         order.Status = status;
-        order.StatusHistory.Add($"{DateTime.Now:g}: status changed to {status}");
-        if (status == "Ready")
+        order.AddStatusHistory($"{DateTime.Now:g}: status changed to {status}");
+        if (status == OrderStatus.Ready)
             order.CompletedAt = DateTime.Now;
     }
 }
