@@ -1,26 +1,32 @@
+using AutoServiceApp.Models;
+
 namespace AutoServiceApp.Services;
 
 public class NotificationFacade
 {
-    public SmsNotifier Sms { get; set; }
-    public EmailSender Email { get; set; }
+    public INotificationChannel Sms { get; set; }
+    public INotificationChannel Email { get; set; }
 
-    public NotificationFacade(SmsNotifier sms, EmailSender email)
+    public NotificationFacade(INotificationChannel sms, INotificationChannel email)
     {
         Sms = sms;
         Email = email;
     }
 
-    public void Notify(string type, string phone, string email, string title, string message)
+    public void Notify(NotificationType type, string phone, string email, string title, string message)
     {
-        if (type == "sms")
-            Sms.SendSms(phone, message);
-        else if (type == "email")
-            Email.Send(email, title, message);
-        else
+        switch (type)
         {
-            Sms.SendSms(phone, message);
-            Email.Send(email, title, message);
+            case NotificationType.Sms:
+                Sms.Send(phone, title, message);
+                break;
+            case NotificationType.Email:
+                Email.Send(email, title, message);
+                break;
+            case NotificationType.Both:
+                Sms.Send(phone, title, message);
+                Email.Send(email, title, message);
+                break;
         }
     }
 }

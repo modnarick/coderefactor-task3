@@ -4,13 +4,20 @@ namespace AutoServiceApp.Storage;
 
 public class JsonFileStore<T> : IDataProvider<T>
 {
-    public string Folder { get; set; }
-    public JsonSerializerOptions Options { get; set; } = new() { WriteIndented = true };
+    public string Folder { get; private set; }
+    public JsonSerializerOptions Options { get; private set; } = new() { WriteIndented = true };
+    private const string FileIsBroken = ".broken.";
 
     public JsonFileStore()
     {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         Folder = Path.Combine(root, "AutoServiceApp");
+        Directory.CreateDirectory(Folder);
+    }
+
+    public JsonFileStore(string folder)
+    {
+        Folder = folder;
         Directory.CreateDirectory(Folder);
     }
 
@@ -27,7 +34,7 @@ public class JsonFileStore<T> : IDataProvider<T>
         }
         catch
         {
-            var bad = Path.Combine(Folder, name + ".broken." + DateTime.Now.Ticks);
+            var bad = Path.Combine(Folder, name + FileIsBroken + DateTime.Now.Ticks);
             try { File.Copy(file, bad); } catch { }
             return new List<T>();
         }

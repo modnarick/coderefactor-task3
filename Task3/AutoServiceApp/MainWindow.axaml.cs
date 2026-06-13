@@ -168,7 +168,7 @@ public partial class MainWindow : Window
         {
             if (_carList.SelectedItem is Car car)
             {
-                _carCustomer.SelectedItem = Manager.Customers.FirstOrDefault(x => x.Id == car.CustomerId);
+                _carCustomer.SelectedItem = Manager.Customers.FirstOrDefault(x => x.Id == car.Owner.Id);
                 _carMake.Text = car.Make;
                 _carModel.Text = car.Model;
                 _carYear.Text = car.Year.ToString();
@@ -201,9 +201,9 @@ public partial class MainWindow : Window
         AddLabeled(form, "Description", _orderProblem);
         AddLabeled(form, "Cost", _orderCost);
         form.Children.Add(RowButtons(
-            ("Create", (_, _) => { Manager.CreateOrder(_orderCustomer.SelectedItem as Customer, _orderCar.SelectedItem as Car, _orderProblem.Text ?? "", _orderMechanic.SelectedItem as Mechanic, _orderStatus.SelectedItem?.ToString() ?? "New", _orderPayment.SelectedItem?.ToString() ?? "cash"); ClearOrderForm(); RefreshAll(); }),
-            ("Save", (_, _) => { if (_orderList.SelectedItem is RepairOrder o) { Manager.UpdateOrder(o, _orderCustomer.SelectedItem as Customer, _orderCar.SelectedItem as Car, _orderProblem.Text ?? "", _orderMechanic.SelectedItem as Mechanic, _orderStatus.SelectedItem?.ToString() ?? "New", Decimal(_orderCost.Text), _orderPayment.SelectedItem?.ToString() ?? "cash"); RefreshAll(); } }),
-            ("Delete", (_, _) => { if (_orderList.SelectedItem is RepairOrder o) { _orderList.ItemsSource = null; Manager.Orders.Remove(o); Manager.SaveAll(); ClearOrderForm(); RefreshAll(); } })));
+        ("Create", (_, _) => { Manager.CreateOrder(_orderCustomer.SelectedItem as Customer, _orderCar.SelectedItem as Car, _orderProblem.Text ?? "", _orderMechanic.SelectedItem as Mechanic, ParseStatus(_orderStatus.SelectedItem?.ToString()), ParsePayment(_orderPayment.SelectedItem?.ToString())); ClearOrderForm(); RefreshAll(); }),
+        ("Save", (_, _) => { if (_orderList.SelectedItem is RepairOrder o) { Manager.UpdateOrder(o, _orderCustomer.SelectedItem as Customer, _orderCar.SelectedItem as Car, _orderProblem.Text ?? "", _orderMechanic.SelectedItem as Mechanic, ParseStatus(_orderStatus.SelectedItem?.ToString()), Decimal(_orderCost.Text), ParsePayment(_orderPayment.SelectedItem?.ToString())); RefreshAll(); } }),
+        ("Delete", (_, _) => { if (_orderList.SelectedItem is RepairOrder o) { _orderList.ItemsSource = null; Manager.Orders.Remove(o); Manager.SaveAll(); ClearOrderForm(); RefreshAll(); } })));
 
         form.Children.Add(new TextBlock { Text = "Add work", Margin = new Avalonia.Thickness(0, 12, 0, 0) });
         _workName = Box("Work name");
@@ -387,23 +387,30 @@ public partial class MainWindow : Window
         _orderCar.ItemsSource = Manager.Cars.ToList();
         _orderMechanic.ItemsSource = Manager.Mechanics.ToList();
         _usePartCombo.ItemsSource = Manager.Parts.ToList();
-        _notificationLog.Text = string.Join(Environment.NewLine, Manager.Notifications.Concat(Manager.SmsNotifier.SentMessages).Concat(Manager.EmailSender.Log));
+        _notificationLog.Text = string.Join(Environment.NewLine, Manager.Notifications.Concat(Manager.SmsNotifier.Log).Concat(Manager.EmailSender.Log));
         _reportText.Text = Manager.BuildReports(DateTime.Today.AddMonths(-1), DateTime.Today);
     }
 
     private void FillOrder(RepairOrder o)
     {
-        _orderCustomer.SelectedItem = Manager.Customers.FirstOrDefault(x => x.Id == o.CustomerId);
-        _orderCar.SelectedItem = Manager.Cars.FirstOrDefault(x => x.Id == o.CarId);
-        _orderMechanic.SelectedItem = Manager.Mechanics.FirstOrDefault(x => x.Id == o.AssignedMechanicId);
-        _orderStatus.SelectedItem = o.Status;
-        _orderPayment.SelectedItem = o.PaymentMethod;
+        _orderCustomer.SelectedItem = Manager.Customers.FirstOrDefault(x => x.Id == o.Customer.Id);
+        _orderCar.SelectedItem = Manager.Cars.FirstOrDefault(x => x.Id == o.Car.Id);
+        _orderMechanic.SelectedItem = Manager.Mechanics.FirstOrDefault(x => x.Id == o.AssignedMechanic.Id);
+        _orderStatus.SelectedItem = StatusToDisplay(o.Status);
+        _orderPayment.SelectedItem = o.PaymentMethod.ToString().ToLower();
         _orderProblem.Text = o.ProblemDescription;
         _orderCost.Text = o.Cost.ToString();
         _orderWorkList.ItemsSource = null;
         _orderWorkList.ItemsSource = o.Works;
         _orderDetailsText.Text = Manager.BuildOrderDetails(o);
     }
+
+    private string StatusToDisplay(OrderStatus status) => status switch
+    {
+        OrderStatus.InProgress => "In Progress",
+        OrderStatus.WaitingForParts => "Waiting for Parts",
+        _ => status.ToString()
+    };
 
     private void SelectOrder(RepairOrder o)
     {
@@ -420,4 +427,6 @@ public partial class MainWindow : Window
     private int Int(string? text) => int.TryParse(text, out var x) ? x : 0;
     private double Double(string? text) => double.TryParse(text, out var x) ? x : 0;
     private decimal Decimal(string? text) => decimal.TryParse(text, out var x) ? x : 0;
+    private OrderStatus ParseStatus(string? text) => Enum.TryParse<OrderStatus>((text ?? "New").Replace(" ", ""), true, out var s) ? s : OrderStatus.New;
+    private PaymentMethod ParsePayment(string? text) => Enum.TryParse<PaymentMethod>(text ?? "Cash", true, out var p) ? p : PaymentMethod.Cash;
 }

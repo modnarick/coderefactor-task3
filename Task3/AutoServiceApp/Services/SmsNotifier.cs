@@ -1,11 +1,12 @@
 namespace AutoServiceApp.Services;
 
-public class SmsNotifier
+public class SmsNotifier : INotificationChannel
 {
-    public List<string> SentMessages { get; set; } = new();
+    private readonly List<string> _log = new();
+    public List<string> Log => _log;
 
-    public void SendSms(string phone, string text)
+    public void Send(string recipient, string subject, string message)
     {
-        SentMessages.Add($"SMS {DateTime.Now:g} -> {phone}: {text}");
+        _log.Add($"SMS {DateTime.Now:g} -> {recipient}: {message}");
     }
 }
