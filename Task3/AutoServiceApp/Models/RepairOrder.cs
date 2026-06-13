@@ -32,8 +32,9 @@ public class RepairOrder : BaseEntity
 
 public class UrgentRepairOrder : RepairOrder
 {
+    public const decimal DefaultUrgentFee = 500;
     public bool NeedTaxi { get; set; }
-    public decimal UrgentFee { get; set; } = 500;
+    public decimal UrgentFee { get; set; } = DefaultUrgentFee;
 }
 
 public class WarrantyRepairOrder : RepairOrder
