@@ -6,6 +6,7 @@ public class JsonFileStore<T> : IDataProvider<T>
 {
     public string Folder { get; private set; }
     public JsonSerializerOptions Options { get; private set; } = new() { WriteIndented = true };
+    private const string FileIsBroken = ".broken.";
 
     public JsonFileStore()
     {
@@ -27,7 +28,7 @@ public class JsonFileStore<T> : IDataProvider<T>
         }
         catch
         {
-            var bad = Path.Combine(Folder, name + ".broken." + DateTime.Now.Ticks);
+            var bad = Path.Combine(Folder, name + FileIsBroken + DateTime.Now.Ticks);
             try { File.Copy(file, bad); } catch { }
             return new List<T>();
         }
